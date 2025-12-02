@@ -1,7 +1,9 @@
 """
-Monte Carlo Simulation Engine - Python Implementation
-This is a reference implementation of the Monte Carlo simulation logic.
-In production, the TypeScript implementation in /app/api/simulate/route.ts is used.
+Simulador de Riesgo Financiero - Análisis de Monte Carlo
+Implementación en Python con lógica de Movimiento Browniano Geométrico
+
+Este es un archivo de referencia. La API real está servida por Next.js en /app/api/simulate/route.ts
+Se mantiene aquí para referencia y posible uso futuro con FastAPI.
 """
 
 import numpy as np
@@ -10,155 +12,211 @@ from typing import Dict, List, Tuple
 
 class MonteCarloSimulator:
     """
-    Geometric Brownian Motion simulator for financial risk analysis.
+    Simulador de Monte Carlo usando Movimiento Browniano Geométrico para análisis de riesgo financiero.
     
-    The model follows: dS = μ*S*dt + σ*S*dW
-    Where:
-    - S: Stock price
-    - μ: Drift (expected return)
-    - σ: Volatility
-    - dt: Time increment
-    - dW: Wiener process increment
+    El modelo sigue: dS = μ*S*dt + σ*S*dW
+    Donde:
+    - S: Precio del activo
+    - μ: Tendencia (rendimiento esperado)
+    - σ: Volatilidad
+    - dt: Incremento de tiempo
+    - dW: Incremento del proceso de Wiener
     """
     
     def __init__(self, drift: float = 0.05):
         """
-        Initialize simulator with drift parameter.
+        Inicializa el simulador con parámetro de tendencia.
         
         Args:
-            drift: Expected annual return (default 5%)
+            drift: Rendimiento anual esperado (por defecto 5%)
         """
         self.drift = drift
-        self.dt = 1 / 252  # Trading days per year
+        self.dt = 1 / 252  # Días de trading por año
     
-    def generate_paths(
+    def generar_caminos(
         self,
-        current_price: float,
-        volatility: float,
-        days: int,
-        num_simulations: int
+        precio_actual: float,
+        volatilidad: float,
+        dias: int,
+        num_simulaciones: int
     ) -> Tuple[np.ndarray, Dict]:
         """
-        Generate Monte Carlo paths using Geometric Brownian Motion.
+        Genera caminos de Monte Carlo usando Movimiento Browniano Geométrico.
         
         Args:
-            current_price: Initial asset price
-            volatility: Annual volatility (in percentage, e.g., 20 for 20%)
-            days: Number of trading days to project
-            num_simulations: Number of simulation paths
+            precio_actual: Precio inicial del activo
+            volatilidad: Volatilidad anual (en porcentaje, ej: 20 para 20%)
+            dias: Número de días de trading a proyectar
+            num_simulaciones: Número de caminos de simulación
             
         Returns:
-            Tuple of (paths array, statistics dictionary)
+            Tupla de (array de caminos, diccionario de estadísticas)
         """
         sqrt_dt = np.sqrt(self.dt)
-        vol_decimal = volatility / 100
+        vol_decimal = volatilidad / 100
         
-        # Initialize paths array
-        paths = np.zeros((num_simulations, days + 1))
-        paths[:, 0] = current_price
+        # Inicializa array de caminos
+        caminos = np.zeros((num_simulaciones, dias + 1))
+        caminos[:, 0] = precio_actual
         
-        # Generate random numbers for all simulations at once (vectorized)
-        random_numbers = np.random.standard_normal((num_simulations, days))
+        # Genera números aleatorios para todas las simulaciones (vectorizado)
+        numeros_aleatorios = np.random.standard_normal((num_simulaciones, dias))
         
-        # Calculate paths using vectorized operations
-        for day in range(days):
-            drift_component = self.drift * paths[:, day] * self.dt
-            volatility_component = vol_decimal * paths[:, day] * sqrt_dt * random_numbers[:, day]
-            paths[:, day + 1] = paths[:, day] + drift_component + volatility_component
-            # Prevent negative prices
-            paths[:, day + 1] = np.maximum(paths[:, day + 1], 0)
+        # Calcula caminos usando operaciones vectorizadas
+        for dia in range(dias):
+            componente_tendencia = self.drift * caminos[:, dia] * self.dt
+            componente_volatilidad = vol_decimal * caminos[:, dia] * sqrt_dt * numeros_aleatorios[:, dia]
+            caminos[:, dia + 1] = caminos[:, dia] + componente_tendencia + componente_volatilidad
+            # Previene precios negativos
+            caminos[:, dia + 1] = np.maximum(caminos[:, dia + 1], 0)
         
-        return paths, self._calculate_statistics(current_price, paths)
+        return caminos, self._calcular_estadisticas(precio_actual, caminos)
     
-    def _calculate_statistics(self, current_price: float, paths: np.ndarray) -> Dict:
+    def _calcular_estadisticas(self, precio_actual: float, caminos: np.ndarray) -> Dict:
         """
-        Calculate statistics from simulation paths.
+        Calcula estadísticas a partir de los caminos de simulación.
         
         Args:
-            current_price: Initial price
-            paths: Array of simulated paths
+            precio_actual: Precio inicial
+            caminos: Array de caminos simulados
             
         Returns:
-            Dictionary with statistics
+            Diccionario con estadísticas
         """
-        final_prices = paths[:, -1]
+        precios_finales = caminos[:, -1]
         
-        mean_final = np.mean(final_prices)
-        std_dev = np.std(final_prices)
-        min_price = np.min(final_prices)
-        max_price = np.max(final_prices)
+        media_final = np.mean(precios_finales)
+        desv_std = np.std(precios_finales)
+        precio_min = np.min(precios_finales)
+        precio_max = np.max(precios_finales)
         
         # Percentiles
-        p5 = np.percentile(final_prices, 5)
-        p95 = np.percentile(final_prices, 95)
+        p5 = np.percentile(precios_finales, 5)
+        p95 = np.percentile(precios_finales, 95)
         
-        # Value at Risk (95% confidence)
-        var_95_loss = current_price - p5
-        var_95_pct = (var_95_loss / current_price) * 100
+        # Value at Risk (95% confianza)
+        var_95_perdida = precio_actual - p5
+        var_95_pct = (var_95_perdida / precio_actual) * 100
         
-        # Expected return
-        expected_return = ((mean_final - current_price) / current_price) * 100
+        # Rendimiento esperado
+        rendimiento_esperado = ((media_final - precio_actual) / precio_actual) * 100
         
         return {
-            "initial_price": round(current_price, 2),
-            "mean_final_price": round(mean_final, 2),
-            "std_dev": round(std_dev, 2),
-            "min_price": round(min_price, 2),
-            "max_price": round(max_price, 2),
-            "var_95_price": round(p5, 2),
-            "var_95_loss": round(var_95_loss, 2),
-            "var_95_pct": round(var_95_pct, 2),
-            "percentile_5": round(p5, 2),
-            "percentile_95": round(p95, 2),
-            "expected_return": round(expected_return, 2),
+            "precio_inicial": round(precio_actual, 2),
+            "precio_promedio_final": round(media_final, 2),
+            "desv_estandar": round(desv_std, 2),
+            "precio_minimo": round(precio_min, 2),
+            "precio_maximo": round(precio_max, 2),
+            "var_95_precio": round(p5, 2),
+            "var_95_perdida": round(var_95_perdida, 2),
+            "var_95_porcentaje": round(var_95_pct, 2),
+            "percentil_5": round(p5, 2),
+            "percentil_95": round(p95, 2),
+            "rendimiento_esperado": round(rendimiento_esperado, 2),
         }
     
-    def get_percentile_paths(self, paths: np.ndarray) -> Tuple[List, List, List]:
+    def obtener_caminos_percentil(self, caminos: np.ndarray) -> Tuple[List, List, List]:
         """
-        Calculate mean and percentile paths across all simulations.
+        Calcula caminos de media y percentiles en todas las simulaciones.
         
         Args:
-            paths: Array of simulated paths
+            caminos: Array de caminos simulados
             
         Returns:
-            Tuple of (mean_path, p5_path, p95_path)
+            Tupla de (camino_media, camino_p5, camino_p95)
         """
-        mean_path = np.mean(paths, axis=0).tolist()
-        p5_path = np.percentile(paths, 5, axis=0).tolist()
-        p95_path = np.percentile(paths, 95, axis=0).tolist()
+        camino_media = np.mean(caminos, axis=0).tolist()
+        camino_p5 = np.percentile(caminos, 5, axis=0).tolist()
+        camino_p95 = np.percentile(caminos, 95, axis=0).tolist()
         
-        return mean_path, p5_path, p95_path
+        return camino_media, camino_p5, camino_p95
 
 
-def simulate_risk(
-    current_price: float,
-    volatility: float,
-    days: int,
-    num_simulations: int
+def simular_riesgo(
+    precio_actual: float,
+    volatilidad: float,
+    dias: int,
+    num_simulaciones: int
 ) -> Dict:
     """
-    Main function to run Monte Carlo simulation.
+    Función principal para ejecutar simulación de Monte Carlo.
     
     Args:
-        current_price: Current asset price
-        volatility: Annual volatility (%)
-        days: Days to project
-        num_simulations: Number of simulation paths
+        precio_actual: Precio actual del activo
+        volatilidad: Volatilidad anual (%)
+        dias: Días a proyectar
+        num_simulaciones: Número de caminos de simulación
         
     Returns:
-        Complete simulation results
+        Resultados completos de la simulación
     """
-    simulator = MonteCarloSimulator()
-    paths, stats = simulator.generate_paths(
-        current_price, volatility, days, num_simulations
+    simulador = MonteCarloSimulator()
+    caminos, estadisticas = simulador.generar_caminos(
+        precio_actual, volatilidad, dias, num_simulaciones
     )
     
-    mean_path, p5_path, p95_path = simulator.get_percentile_paths(paths)
+    camino_media, camino_p5, camino_p95 = simulador.obtener_caminos_percentil(caminos)
     
     return {
-        "paths": paths.tolist(),
-        "mean_path": mean_path,
-        "percentile_5": p5_path,
-        "percentile_95": p95_path,
-        "statistics": stats,
+        "caminos": caminos.tolist(),
+        "camino_media": camino_media,
+        "percentil_5": camino_p5,
+        "percentil_95": camino_p95,
+        "estadisticas": estadisticas,
     }
+
+
+# ============================================================================
+# FastAPI Backend (referencia - no se ejecuta en Vercel)
+# ============================================================================
+
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
+
+app = FastAPI(
+    title="Simulador de Riesgo Financiero",
+    description="Simulación de Monte Carlo para análisis de riesgo financiero",
+    version="1.0.0",
+)
+
+
+class SolicitudSimulacion(BaseModel):
+    """Modelo de solicitud para simulación"""
+    precio_actual: float = Field(..., gt=0, description="Precio actual del activo")
+    volatilidad: float = Field(..., gt=0, description="Volatilidad anual en porcentaje")
+    dias: int = Field(..., gt=0, description="Número de días de trading a proyectar")
+    num_simulaciones: int = Field(..., gt=0, le=10000, description="Número de caminos de Monte Carlo")
+
+
+class RespuestaSimulacion(BaseModel):
+    """Modelo de respuesta para resultados de simulación"""
+    caminos: list
+    camino_media: list
+    percentil_5: list
+    percentil_95: list
+    estadisticas: dict
+
+
+@app.post("/simular", response_model=RespuestaSimulacion)
+async def ejecutar_simulacion(solicitud: SolicitudSimulacion):
+    """
+    Ejecuta simulación de Monte Carlo para análisis de riesgo financiero.
+    
+    Retorna estadísticas incluyendo Value at Risk (VaR) con 95% de confianza.
+    """
+    try:
+        resultado = simular_riesgo(
+            precio_actual=solicitud.precio_actual,
+            volatilidad=solicitud.volatilidad,
+            dias=solicitud.dias,
+            num_simulaciones=solicitud.num_simulaciones,
+        )
+        return resultado
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/salud")
+async def verificar_salud():
+    """Endpoint de verificación de salud"""
+    return {"estado": "ok", "servicio": "Simulador de Riesgo Financiero"}
